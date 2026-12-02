@@ -13,11 +13,11 @@ public static class ConveyancingSearchEndpoints
             .WithName("Search");
 
         routeBuilder.MapGet("/all", async (City city, LondonNeighbourhood? neighbourhood,
-            IConveyancingSearchService searchService) =>
+            IConveyancingSearchService searchService, CancellationToken ct = default) =>
         {
             try
             {
-                return Results.Ok(await searchService.SearchConveyancersAsync(city, neighbourhood));
+                return Results.Ok(await searchService.SearchConveyancersAsync(city, neighbourhood, ct));
             }
             catch (ArgumentException ex)
             {

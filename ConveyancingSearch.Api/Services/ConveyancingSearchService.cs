@@ -6,14 +6,16 @@ namespace ConveyancingSearch.Services;
 
 public interface IConveyancingSearchService
 {
-    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null);
+    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null, 
+        CancellationToken ct = default);
 }
 
 public partial class ConveyancingSearchService(
     IHttpClientFactory httpClientFactory,
     ILogger<ConveyancingSearchService> logger) : IConveyancingSearchService
 {
-    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null)
+    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null, 
+        CancellationToken ct = default)
     {
         var client = httpClientFactory.CreateClient("SolicitorsSearch");
 
@@ -22,7 +24,7 @@ public partial class ConveyancingSearchService(
         string response;
         try
         {
-            response = await client.GetStringAsync(url);
+            response = await client.GetStringAsync(url, ct);
         }
         catch (HttpRequestException ex)
         {
