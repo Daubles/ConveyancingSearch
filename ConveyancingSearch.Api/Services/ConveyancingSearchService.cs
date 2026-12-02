@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using ConveyancingSearch.Models;
@@ -74,10 +75,16 @@ public partial class ConveyancingSearchService(
             var name = FetchValue(NameRegex().Match(result), "name");
             if (name is null) continue;
 
+            // The stars and review count share one html block
+            var reviewsBlock = ReviewsBlockRegex().Match(result);
+            var reviews = reviewsBlock.Success ? reviewsBlock.Groups["reviews"].Value : null;
+
             conveyancers.Add(new ConveyancerSummaryDto(
                 Name: name,
                 Address: FetchValue(AddressRegex().Match(result), "addr"),
-                PhoneNumber: FetchValue(PhoneRegex().Match(result), "tel")));
+                PhoneNumber: FetchValue(PhoneRegex().Match(result), "tel"),
+                Rating: ParseRating(reviews),
+                ReviewCount: ParseReviewCount(reviews)));
         }
 
         return conveyancers;
@@ -104,6 +111,32 @@ public partial class ConveyancingSearchService(
         };
     }
 
+    // Ratings are listed with individual 'star' and 'half-star' and therefore need to be counted rather than parsing an int
+    private static int? ParseRating(string? reviews)
+    {
+        if (reviews is null) return null;
+
+        var stars = StarRegex().Matches(reviews);
+        if (stars.Count == 0) return null;
+
+        return stars.Sum(star => star.Groups["kind"].Value switch
+        {
+            "full" => 2,
+            "half" => 1,
+            _ => 0
+        });
+    }
+
+    private static int? ParseReviewCount(string? reviews)
+    {
+        if (reviews is null) return null;
+
+        var value = FetchValue(ReviewCountRegex().Match(reviews), "count");
+        return int.TryParse(value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var count)
+            ? count
+            : null;
+    }
+
     private static string? FetchValue(Match m, string name)
     {
         if (!m.Success) return null;
@@ -119,6 +152,15 @@ public partial class ConveyancingSearchService(
     
     [GeneratedRegex("""href="tel:(?<tel>\+?\d+)""")]
     private static partial Regex PhoneRegex();
+
+    [GeneratedRegex("""<span class="rev-results">(?<reviews>.*?)</span>""", RegexOptions.Singleline)]
+    private static partial Regex ReviewsBlockRegex();
+
+    [GeneratedRegex(@"\((?<count>\d[\d,]*)\)")]
+    private static partial Regex ReviewCountRegex();
+
+    [GeneratedRegex("""<div class="star-(?<kind>full|half|none)\b""")]
+    private static partial Regex StarRegex();
 
     [GeneratedRegex("<address>(?<addr>.*?)</address>", RegexOptions.Singleline)]
     private static partial Regex AddressRegex();
