@@ -2,22 +2,21 @@
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
-EXPOSE 8081
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY ["ConveyancingSearch/ConveyancingSearch.csproj", "ConveyancingSearch/"]
-RUN dotnet restore "ConveyancingSearch/ConveyancingSearch.csproj"
+COPY ["ConveyancingSearch.Api/ConveyancingSearch.Api.csproj", "ConveyancingSearch.Api/"]
+RUN dotnet restore "ConveyancingSearch.Api/ConveyancingSearch.Api.csproj"
 COPY . .
-WORKDIR "/src/ConveyancingSearch"
-RUN dotnet build "./ConveyancingSearch.csproj" -c $BUILD_CONFIGURATION -o /app/build
+WORKDIR "/src/ConveyancingSearch.Api"
+RUN dotnet build "./ConveyancingSearch.Api.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./ConveyancingSearch.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "./ConveyancingSearch.Api.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
-ENTRYPOINT ["dotnet", "ConveyancingSearch.dll"]
+ENTRYPOINT ["dotnet", "ConveyancingSearch.Api.dll"]
