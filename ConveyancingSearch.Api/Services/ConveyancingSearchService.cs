@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using ConveyancingSearch.Models;
+using ConveyancingSearch.Options;
+using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Options;
 
 namespace ConveyancingSearch.Services;
 
@@ -12,15 +15,33 @@ public interface IConveyancingSearchService
 
 public partial class ConveyancingSearchService(
     IHttpClientFactory httpClientFactory,
+    HybridCache cache,
+    IOptions<SolicitorsSearchOptions> options,
     ILogger<ConveyancingSearchService> logger) : IConveyancingSearchService
 {
+    private readonly HybridCacheEntryOptions _cacheOptions = new()
+    {
+        Expiration = options.Value.CacheDuration,
+        LocalCacheExpiration = options.Value.CacheDuration
+    };
+
     public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null, 
         CancellationToken ct = default)
     {
-        var client = httpClientFactory.CreateClient("SolicitorsSearch");
-
         var url = $"conveyancing+{GetUrlSegment(city, neighbourhood)}.html";
         
+        return await cache.GetOrCreateAsync(
+            $"solicitors-search:{url}",
+            url,
+            (u, token) => new ValueTask<List<ConveyancerSummaryDto>>(FetchConveyancersAsync(u, token)),
+            _cacheOptions,
+            cancellationToken: ct);
+    }
+
+    private async Task<List<ConveyancerSummaryDto>> FetchConveyancersAsync(string url, CancellationToken ct)
+    {
+        var client = httpClientFactory.CreateClient("SolicitorsSearch");
+
         string response;
         try
         {
