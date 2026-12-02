@@ -1,6 +1,0 @@
-@ConveyancingSearch_HostAddress = http://localhost:5151
-
-GET {{ConveyancingSearch_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###
