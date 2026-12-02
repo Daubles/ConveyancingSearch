@@ -1,0 +1,3 @@
+namespace ConveyancingSearch.Models;
+
+public record ConveyancerSummaryDto(string Name, string? Address, string? PhoneNumber);
