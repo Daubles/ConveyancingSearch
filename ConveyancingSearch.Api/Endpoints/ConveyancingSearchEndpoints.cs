@@ -1,3 +1,4 @@
+using ConveyancingSearch.Models;
 using ConveyancingSearch.Services;
 
 namespace ConveyancingSearch.Endpoints;
@@ -11,16 +12,21 @@ public static class ConveyancingSearchEndpoints
         var routeBuilder = app.MapGroup(EndpointGroup)
             .WithName("Search");
 
-        routeBuilder.MapGet("/all", async (string city, IConveyancingSearchService searchService) =>
+        routeBuilder.MapGet("/all", async (City city, LondonNeighbourhood? neighbourhood,
+            IConveyancingSearchService searchService) =>
         {
             try
             {
-                return Results.Ok(await searchService.SearchConveyancersAsync(city));
+                return Results.Ok(await searchService.SearchConveyancersAsync(city, neighbourhood));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
             }
             catch (HttpRequestException)
             {
-                return Results.Problem(detail: "Solicitors.com is unavailable",
-                    statusCode: StatusCodes.Status503ServiceUnavailable);
+                return Results.Problem(detail: "The search couldn't be completed. Please try again later.",
+                    statusCode: StatusCodes.Status502BadGateway);
             }
         });
     }

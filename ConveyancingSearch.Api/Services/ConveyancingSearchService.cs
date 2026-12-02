@@ -6,25 +6,46 @@ namespace ConveyancingSearch.Services;
 
 public interface IConveyancingSearchService
 {
-    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(string city);
+    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null);
 }
 
-public partial class ConveyancingSearchService(IHttpClientFactory httpClientFactory) : IConveyancingSearchService
+public partial class ConveyancingSearchService(
+    IHttpClientFactory httpClientFactory,
+    ILogger<ConveyancingSearchService> logger) : IConveyancingSearchService
 {
-    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(string city)
+    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null)
     {
         var client = httpClientFactory.CreateClient("SolicitorsSearch");
+
+        var url = $"conveyancing+{GetUrlSegment(city, neighbourhood)}.html";
         
-        var response = await client.GetStringAsync($"conveyancing+{city}.html");
-        
+        string response;
+        try
+        {
+            response = await client.GetStringAsync(url);
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogError(ex, "Request to solicitors.com failed for {Url} (status {StatusCode})", url, ex.StatusCode);
+            throw;
+        }
+
+        var conveyancers = new List<ConveyancerSummaryDto>();
+
+        // Every search results page has a results section. Throw and log if this is missing as solictors.com has likely
+        // changed their site layout
         var searchSectionStart = response.IndexOf("class=\"result-section\"", StringComparison.Ordinal);
+        if (searchSectionStart < 0)
+        {
+            logger.LogError("Unexpected page from solicitors.com for {Url}: no result-section found.", url);
+            throw new HttpRequestException($"solicitors.com returned an unexpected page for '{url}'.");
+        }
+
         var searchSectionEnd = response.IndexOf("class=\"pad-mob\"", searchSectionStart, StringComparison.Ordinal);
         
         var searchSection = response[searchSectionStart..(searchSectionEnd < 0 ? response.Length : searchSectionEnd)];
         var resultItems = ResultSectionSplitRegex().Split(searchSection).Skip(1);
 
-        var conveyancers = new List<ConveyancerSummaryDto>();
-        
         foreach (var result in resultItems)
         {
             var name = FetchValue(NameRegex().Match(result), "name");
@@ -39,6 +60,27 @@ public partial class ConveyancingSearchService(IHttpClientFactory httpClientFact
         return conveyancers;
     }
     
+    // solicitors.com has no results page for London as a whole, only for its neighbourhoods.
+    private static string GetUrlSegment(City city, LondonNeighbourhood? neighbourhood)
+    {
+        if (!Enum.IsDefined(city))
+            throw new ArgumentException($"Unsupported city. Choose one of: {string.Join(", ", Enum.GetNames<City>())}.");
+
+        if (city != City.London)
+        {
+            return neighbourhood is null
+                ? city.ToUrlSegment()
+                : throw new ArgumentException("A neighbourhood can only be given when the city is London.");
+        }
+
+        return neighbourhood switch
+        {
+            null => throw new ArgumentException("A neighbourhood is required when the city is London."),
+            { } n when !Enum.IsDefined(n) => throw new ArgumentException("Unsupported London neighbourhood."),
+            { } n => n.ToUrlSegment()
+        };
+    }
+
     private static string? FetchValue(Match m, string name)
     {
         if (!m.Success) return null;

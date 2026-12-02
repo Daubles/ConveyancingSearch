@@ -1,9 +1,13 @@
+using System.Text.Json.Serialization;
 using ConveyancingSearch.Endpoints;
 using ConveyancingSearch.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddHttpClient("SolicitorsSearch", client =>
 {
