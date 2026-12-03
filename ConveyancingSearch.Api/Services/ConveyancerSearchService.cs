@@ -1,6 +1,9 @@
+using System.Data.Common;
 using ConveyancingSearch.Models;
 using ConveyancingSearch.Options;
+using ConveyancingSearch.Services.History;
 using ConveyancingSearch.Services.Providers;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
 
@@ -18,11 +21,13 @@ public interface IConveyancingSearchService
 /// Validates a search, runs it against every registered <see cref="IConveyancerProvider"/> in parallel and merges
 /// the results. Each provider's results are cached separately, so one failing source doesn't discard the others.
 /// </summary>
-public class ConveyancingSearchService(
+public class ConveyancerSearchService(
     IEnumerable<IConveyancerProvider> providers,
     HybridCache cache,
+    IConveyancerHistoryService conveyancerHistoryService,
+    TimeProvider timeProvider,
     IOptions<ConveyancingSearchOptions> options,
-    ILogger<ConveyancingSearchService> logger) : IConveyancingSearchService
+    ILogger<ConveyancerSearchService> logger) : IConveyancingSearchService
 {
     private readonly IReadOnlyList<IConveyancerProvider> _providers = providers.ToList();
 
@@ -51,8 +56,7 @@ public class ConveyancingSearchService(
 
         var searches = _providers.Select(p => SearchProviderAsync(p, query, ct)).ToList();
         var results = await Task.WhenAll(searches);
-
-        // TODO: In theory there'd be a bunch of deduplication logic needed here for multiple providers!
+        
         var succeeded = results.Where(r => r is not null).ToList();
         if (succeeded.Count == 0)
             throw new HttpRequestException("No conveyancer provider could complete the search.");
@@ -64,13 +68,16 @@ public class ConveyancingSearchService(
     private async Task<IReadOnlyList<ConveyancerSummaryDto>?> SearchProviderAsync(IConveyancerProvider provider,
         ConveyancerSearchQuery query, CancellationToken ct)
     {
+        // The week is part of the key so a cached entry never carries last week's new flags into this week.
+        var weekStart = ConveyancerHistoryService.WeekStartOf(timeProvider.GetUtcNow());
+
         try
         {
             return await cache.GetOrCreateAsync(
-                $"conveyancer-search:{provider.Name}:{query.City}:{query.Neighbourhood}",
-                (provider, query),
+                $"conveyancer-search:{provider.Name}:{query.City}:{query.Neighbourhood}:{weekStart:yyyy-MM-dd}",
+                (service: this, provider, query, weekStart),
                 (state, token) => new ValueTask<IReadOnlyList<ConveyancerSummaryDto>>(
-                    state.provider.SearchAsync(state.query, token)),
+                    state.service.SearchAndRecordAsync(state.provider, state.query, state.weekStart, token)),
                 _cacheOptions,
                 cancellationToken: ct);
         }
@@ -88,6 +95,29 @@ public class ConveyancingSearchService(
         }
     }
     
+    private async Task<IReadOnlyList<ConveyancerSummaryDto>> SearchAndRecordAsync(IConveyancerProvider provider,
+        ConveyancerSearchQuery query, DateOnly weekStart, CancellationToken ct)
+    {
+        var results = await provider.SearchAsync(query, ct);
+
+        // History is a nice-to-have: if the database is unavailable, return the results without new flags rather
+        // than failing the search. Those unflagged results are then cached for up to CacheDuration.
+        try
+        {
+            return await conveyancerHistoryService.RecordAndAnnotateAsync(provider.Name, query, weekStart, results, ct);
+        }
+        catch (Exception ex) when (IsDatabaseFailure(ex)
+                                   || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning(ex, "Couldn't record or check conveyancerHistoryService for {Provider} {City}/{Neighbourhood}",
+                provider.Name, query.City, query.Neighbourhood);
+            return results.Select(r => r.ToDto(isNew: false)).ToList();
+        }
+    }
+
+    private static bool IsDatabaseFailure(Exception ex) =>
+        ex is DbException or DbUpdateException or InvalidOperationException { InnerException: DbException };
+
     private static void Validate(ConveyancerSearchQuery query)
     {
         if (!Enum.IsDefined(query.City))

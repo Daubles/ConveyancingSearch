@@ -14,7 +14,7 @@ public partial class SolicitorsWebsiteProvider(
 
     public string Name => "solicitors.com";
 
-    public async Task<IReadOnlyList<ConveyancerSummaryDto>> SearchAsync(ConveyancerSearchQuery query,
+    public async Task<IReadOnlyList<ConveyancerListing>> SearchAsync(ConveyancerSearchQuery query,
         CancellationToken ct)
     {
         var url = $"conveyancing+{GetUrlSegment(query)}.html";
@@ -34,9 +34,9 @@ public partial class SolicitorsWebsiteProvider(
         return ParseResults(response, url);
     }
 
-    private List<ConveyancerSummaryDto> ParseResults(string response, string url)
+    private List<ConveyancerListing> ParseResults(string response, string url)
     {
-        var conveyancers = new List<ConveyancerSummaryDto>();
+        var conveyancers = new List<ConveyancerListing>();
 
         // Every search results page has a results section. Throw and log if this is missing as solictors.com has likely
         // changed their site layout
@@ -56,14 +56,17 @@ public partial class SolicitorsWebsiteProvider(
         {
             var name = FetchValue(NameRegex().Match(result), "name");
             if (name is null) continue;
+            
+            var address = FetchValue(AddressRegex().Match(result), "addr");
 
             // The stars and review count share one html block
             var reviewsBlock = ReviewsBlockRegex().Match(result);
             var reviews = reviewsBlock.Success ? reviewsBlock.Groups["reviews"].Value : null;
-
-            conveyancers.Add(new ConveyancerSummaryDto(
+            
+            conveyancers.Add(new ConveyancerListing(
+                Key: BuildKey(name, address),
                 Name: name,
-                Address: FetchValue(AddressRegex().Match(result), "addr"),
+                Address: address,
                 PhoneNumber: ParsePhoneNumber(FetchValue(PhoneRegex().Match(result), "tel")),
                 Rating: ParseRating(reviews),
                 ReviewCount: ParseReviewCount(reviews)));
@@ -76,6 +79,20 @@ public partial class SolicitorsWebsiteProvider(
     // the query before it reaches here, so London always arrives with a neighbourhood.
     private static string GetUrlSegment(ConveyancerSearchQuery query) =>
         query.Neighbourhood is { } n ? n.ToUrlSegment() : query.City.ToUrlSegment();
+
+    // solicitors.com only puts an id on featured listings, so it can't identify most results. A firm's branches share
+    // its name, so the address is added to tell them apart. Both are normalised so cosmetic changes (case,
+    // punctuation, &nbsp;) don't make a branch look new.
+    private static string BuildKey(string name, string? address) => $"{Normalise(name)}|{Normalise(address)}";
+
+    private static string Normalise(string? value)
+    {
+        if (value is null) return "";
+
+        var words = NonAlphanumericRegex().Split(value.ToLowerInvariant())
+            .Where(w => w.Length > 0);
+        return string.Join(' ', words);
+    }
 
     // Ratings are listed with individual 'star' and 'half-star' and therefore need to be counted rather than parsing an int
     private static int? ParseRating(string? reviews)
@@ -142,4 +159,7 @@ public partial class SolicitorsWebsiteProvider(
 
     [GeneratedRegex("<address>(?<addr>.*?)</address>", RegexOptions.Singleline)]
     private static partial Regex AddressRegex();
+
+    [GeneratedRegex(@"[^\p{L}\p{Nd}]+")]
+    private static partial Regex NonAlphanumericRegex();
 }
