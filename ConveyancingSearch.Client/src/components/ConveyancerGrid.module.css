@@ -1,0 +1,82 @@
+.scroll {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-top: 12px;
+  box-shadow: var(--shadow);
+}
+
+.grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.grid th,
+.grid td {
+  padding: 12px 16px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.grid thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.grid thead th[aria-sort='ascending'],
+.grid thead th[aria-sort='descending'] {
+  color: var(--text-h);
+}
+
+.grid tbody tr {
+  transition: background-color 0.1s;
+}
+
+.grid tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.grid tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.grid a {
+  text-decoration: none;
+}
+
+.name {
+  color: var(--text-h);
+  font-weight: 500;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.grid .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sortButton {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sortIndicator {
+  font-size: 10px;
+  opacity: 0.7;
+}
