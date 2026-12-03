@@ -1,8 +1,6 @@
-using System.Globalization;
-using System.Net;
-using System.Text.RegularExpressions;
 using ConveyancingSearch.Models;
 using ConveyancingSearch.Options;
+using ConveyancingSearch.Services.Providers;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
 
@@ -10,24 +8,30 @@ namespace ConveyancingSearch.Services;
 
 public interface IConveyancingSearchService
 {
-    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null, 
+    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null,
         CancellationToken ct = default);
 
     public SearchOptionsDto GetSearchOptions();
 }
 
-public partial class ConveyancingSearchService(
-    IHttpClientFactory httpClientFactory,
+/// <summary>
+/// Validates a search, runs it against every registered <see cref="IConveyancerProvider"/> in parallel and merges
+/// the results. Each provider's results are cached separately, so one failing source doesn't discard the others.
+/// </summary>
+public class ConveyancingSearchService(
+    IEnumerable<IConveyancerProvider> providers,
     HybridCache cache,
-    IOptions<SolicitorsSearchOptions> options,
+    IOptions<ConveyancingSearchOptions> options,
     ILogger<ConveyancingSearchService> logger) : IConveyancingSearchService
 {
+    private readonly IReadOnlyList<IConveyancerProvider> _providers = providers.ToList();
+
     private readonly HybridCacheEntryOptions _cacheOptions = new()
     {
         Expiration = options.Value.CacheDuration,
         LocalCacheExpiration = options.Value.CacheDuration
     };
-    
+
     private static readonly SearchOptionsDto SearchOptions = new(
         Cities: Enum.GetValues<City>()
             .Select(c => new SearchOptionDto(c.ToString(), c.ToString()))
@@ -39,142 +43,63 @@ public partial class ConveyancingSearchService(
 
     public SearchOptionsDto GetSearchOptions() => SearchOptions;
 
-    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null, 
+    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null,
         CancellationToken ct = default)
     {
-        var url = $"conveyancing+{GetUrlSegment(city, neighbourhood)}.html";
-        
-        return await cache.GetOrCreateAsync(
-            $"solicitors-search:{url}",
-            url,
-            (u, token) => new ValueTask<List<ConveyancerSummaryDto>>(FetchConveyancersAsync(u, token)),
-            _cacheOptions,
-            cancellationToken: ct);
+        var query = new ConveyancerSearchQuery(city, neighbourhood);
+        Validate(query);
+
+        var searches = _providers.Select(p => SearchProviderAsync(p, query, ct)).ToList();
+        var results = await Task.WhenAll(searches);
+
+        // TODO: In theory there'd be a bunch of deduplication logic needed here for multiple providers!
+        var succeeded = results.Where(r => r is not null).ToList();
+        if (succeeded.Count == 0)
+            throw new HttpRequestException("No conveyancer provider could complete the search.");
+
+        return succeeded.SelectMany(r => r!).ToList();
     }
 
-    private async Task<List<ConveyancerSummaryDto>> FetchConveyancersAsync(string url, CancellationToken ct)
+    // Returns null when the provider fails so the other providers' results can still be returned.
+    private async Task<IReadOnlyList<ConveyancerSummaryDto>?> SearchProviderAsync(IConveyancerProvider provider,
+        ConveyancerSearchQuery query, CancellationToken ct)
     {
-        var client = httpClientFactory.CreateClient("SolicitorsSearch");
-
-        string response;
         try
         {
-            response = await client.GetStringAsync(url, ct);
+            return await cache.GetOrCreateAsync(
+                $"conveyancer-search:{provider.Name}:{query.City}:{query.Neighbourhood}",
+                (provider, query),
+                (state, token) => new ValueTask<IReadOnlyList<ConveyancerSummaryDto>>(
+                    state.provider.SearchAsync(state.query, token)),
+                _cacheOptions,
+                cancellationToken: ct);
         }
         catch (HttpRequestException ex)
         {
-            logger.LogError(ex, "Request to solicitors.com failed for {Url} (status {StatusCode})", url, ex.StatusCode);
-            throw;
+            logger.LogWarning(ex, "Provider {Provider} failed for {City}/{Neighbourhood}",
+                provider.Name, query.City, query.Neighbourhood);
+            return null;
         }
-
-        var conveyancers = new List<ConveyancerSummaryDto>();
-
-        // Every search results page has a results section. Throw and log if this is missing as solictors.com has likely
-        // changed their site layout
-        var searchSectionStart = response.IndexOf("class=\"result-section\"", StringComparison.Ordinal);
-        if (searchSectionStart < 0)
-        {
-            logger.LogError("Unexpected page from solicitors.com for {Url}: no result-section found.", url);
-            throw new HttpRequestException($"solicitors.com returned an unexpected page for '{url}'.");
-        }
-
-        var searchSectionEnd = response.IndexOf("class=\"pad-mob\"", searchSectionStart, StringComparison.Ordinal);
-        
-        var searchSection = response[searchSectionStart..(searchSectionEnd < 0 ? response.Length : searchSectionEnd)];
-        var resultItems = ResultSectionSplitRegex().Split(searchSection).Skip(1);
-
-        foreach (var result in resultItems)
-        {
-            var name = FetchValue(NameRegex().Match(result), "name");
-            if (name is null) continue;
-
-            // The stars and review count share one html block
-            var reviewsBlock = ReviewsBlockRegex().Match(result);
-            var reviews = reviewsBlock.Success ? reviewsBlock.Groups["reviews"].Value : null;
-
-            conveyancers.Add(new ConveyancerSummaryDto(
-                Name: name,
-                Address: FetchValue(AddressRegex().Match(result), "addr"),
-                PhoneNumber: FetchValue(PhoneRegex().Match(result), "tel"),
-                Rating: ParseRating(reviews),
-                ReviewCount: ParseReviewCount(reviews)));
-        }
-
-        return conveyancers;
     }
     
-    // solicitors.com has no results page for London as a whole, only for its neighbourhoods.
-    private static string GetUrlSegment(City city, LondonNeighbourhood? neighbourhood)
+    private static void Validate(ConveyancerSearchQuery query)
     {
-        if (!Enum.IsDefined(city))
+        if (!Enum.IsDefined(query.City))
             throw new ArgumentException($"Unsupported city. Choose one of: {string.Join(", ", Enum.GetNames<City>())}.");
 
-        if (city != City.London)
+        if (query.City != City.London)
         {
-            return neighbourhood is null
-                ? city.ToUrlSegment()
-                : throw new ArgumentException("A neighbourhood can only be given when the city is London.");
+            if (query.Neighbourhood is not null)
+                throw new ArgumentException("A neighbourhood can only be given when the city is London.");
+            return;
         }
 
-        return neighbourhood switch
+        switch (query.Neighbourhood)
         {
-            null => throw new ArgumentException("A neighbourhood is required when the city is London."),
-            { } n when !Enum.IsDefined(n) => throw new ArgumentException("Unsupported London neighbourhood."),
-            { } n => n.ToUrlSegment()
-        };
+            case null:
+                throw new ArgumentException("A neighbourhood is required when the city is London.");
+            case { } n when !Enum.IsDefined(n):
+                throw new ArgumentException("Unsupported London neighbourhood.");
+        }
     }
-
-    // Ratings are listed with individual 'star' and 'half-star' and therefore need to be counted rather than parsing an int
-    private static int? ParseRating(string? reviews)
-    {
-        if (reviews is null) return null;
-
-        var stars = StarRegex().Matches(reviews);
-        if (stars.Count == 0) return null;
-
-        return stars.Sum(star => star.Groups["kind"].Value switch
-        {
-            "full" => 2,
-            "half" => 1,
-            _ => 0
-        });
-    }
-
-    private static int? ParseReviewCount(string? reviews)
-    {
-        if (reviews is null) return null;
-
-        var value = FetchValue(ReviewCountRegex().Match(reviews), "count");
-        return int.TryParse(value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var count)
-            ? count
-            : null;
-    }
-
-    private static string? FetchValue(Match m, string name)
-    {
-        if (!m.Success) return null;
-        var value = WebUtility.HtmlDecode(m.Groups[name].Value).Trim();
-        return value.Length == 0 ? null : value;
-    }
-    
-    [GeneratedRegex("""<div class="result-item[^"]*">""")]
-    private static partial Regex ResultSectionSplitRegex();
-    
-    [GeneratedRegex("""<span class="h2">(?<name>[^<]+)""")]
-    private static partial Regex NameRegex();
-    
-    [GeneratedRegex("""href="tel:(?<tel>\+?\d+)""")]
-    private static partial Regex PhoneRegex();
-
-    [GeneratedRegex("""<span class="rev-results">(?<reviews>.*?)</span>""", RegexOptions.Singleline)]
-    private static partial Regex ReviewsBlockRegex();
-
-    [GeneratedRegex(@"\((?<count>\d[\d,]*)\)")]
-    private static partial Regex ReviewCountRegex();
-
-    [GeneratedRegex("""<div class="star-(?<kind>full|half|none)\b""")]
-    private static partial Regex StarRegex();
-
-    [GeneratedRegex("<address>(?<addr>.*?)</address>", RegexOptions.Singleline)]
-    private static partial Regex AddressRegex();
 }
