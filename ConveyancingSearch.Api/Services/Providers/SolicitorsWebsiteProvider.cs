@@ -64,7 +64,7 @@ public partial class SolicitorsWebsiteProvider(
             conveyancers.Add(new ConveyancerSummaryDto(
                 Name: name,
                 Address: FetchValue(AddressRegex().Match(result), "addr"),
-                PhoneNumber: FetchValue(PhoneRegex().Match(result), "tel"),
+                PhoneNumber: ParsePhoneNumber(FetchValue(PhoneRegex().Match(result), "tel")),
                 Rating: ParseRating(reviews),
                 ReviewCount: ParseReviewCount(reviews)));
         }
@@ -103,6 +103,18 @@ public partial class SolicitorsWebsiteProvider(
             : null;
     }
 
+    // tel: links can contain spaces, dashes or brackets (sometimes URL-encoded), so keep only a leading '+' and the digits
+    private static string? ParsePhoneNumber(string? tel)
+    {
+        if (tel is null) return null;
+
+        var decoded = Uri.UnescapeDataString(tel).Trim();
+        var digits = new string(decoded.Where(char.IsAsciiDigit).ToArray());
+        if (digits.Length == 0) return null;
+
+        return decoded.StartsWith('+') ? "+" + digits : digits;
+    }
+
     private static string? FetchValue(Match m, string name)
     {
         if (!m.Success) return null;
@@ -116,7 +128,7 @@ public partial class SolicitorsWebsiteProvider(
     [GeneratedRegex("""<span class="h2">(?<name>[^<]+)""")]
     private static partial Regex NameRegex();
 
-    [GeneratedRegex("""href="tel:(?<tel>\+?\d+)""")]
+    [GeneratedRegex("""href="tel:(?<tel>[^"]+)""")]
     private static partial Regex PhoneRegex();
 
     [GeneratedRegex("""<span class="rev-results">(?<reviews>.*?)</span>""", RegexOptions.Singleline)]
