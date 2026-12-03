@@ -12,6 +12,8 @@ public interface IConveyancingSearchService
 {
     public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null, 
         CancellationToken ct = default);
+
+    public SearchOptionsDto GetSearchOptions();
 }
 
 public partial class ConveyancingSearchService(
@@ -25,6 +27,17 @@ public partial class ConveyancingSearchService(
         Expiration = options.Value.CacheDuration,
         LocalCacheExpiration = options.Value.CacheDuration
     };
+    
+    private static readonly SearchOptionsDto SearchOptions = new(
+        Cities: Enum.GetValues<City>()
+            .Select(c => new SearchOptionDto(c.ToString(), c.ToString()))
+            .ToList(),
+        LondonNeighbourhoods: Enum.GetValues<LondonNeighbourhood>()
+            .Select(n => new SearchOptionDto(n.ToString(), n.ToDisplayName()))
+            .OrderBy(o => o.Label, StringComparer.OrdinalIgnoreCase)
+            .ToList());
+
+    public SearchOptionsDto GetSearchOptions() => SearchOptions;
 
     public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null, 
         CancellationToken ct = default)

@@ -10,7 +10,11 @@ public static class ConveyancingSearchEndpoints
     public static void MapConveyancingSearchEndpoints(this IEndpointRouteBuilder app)
     {
         var routeBuilder = app.MapGroup(EndpointGroup)
-            .WithName("Search");
+            .WithTags("Search");
+
+        routeBuilder.MapGet("/options", (IConveyancingSearchService searchService) =>
+                Results.Ok(searchService.GetSearchOptions()))
+            .WithName("GetSearchOptions");
 
         routeBuilder.MapGet("/all", async (City city, LondonNeighbourhood? neighbourhood,
             IConveyancingSearchService searchService, CancellationToken ct = default) =>
@@ -28,6 +32,7 @@ public static class ConveyancingSearchEndpoints
                 return Results.Problem(detail: "The search couldn't be completed. Please try again later.",
                     statusCode: StatusCodes.Status502BadGateway);
             }
-        });
+        })
+        .WithName("SearchConveyancers");
     }
 }

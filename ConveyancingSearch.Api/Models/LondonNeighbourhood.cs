@@ -264,6 +264,10 @@ public static partial class LondonNeighbourhoodExtensions
     /// <summary>The location segment solicitors.com uses in its search URLs, e.g. "camden-town".</summary>
     public static string ToUrlSegment(this LondonNeighbourhood neighbourhood) =>
         WordBoundary().Replace(neighbourhood.ToString(), "-").ToLowerInvariant();
+
+    /// <summary>A human-readable name for display in the client to populate drop down lists, e.g. "Camden Town".</summary>
+    public static string ToDisplayName(this LondonNeighbourhood neighbourhood) =>
+        WordBoundary().Replace(neighbourhood.ToString(), " ");
     
     [GeneratedRegex("(?<!^)(?=[A-Z])")]
     private static partial Regex WordBoundary();
