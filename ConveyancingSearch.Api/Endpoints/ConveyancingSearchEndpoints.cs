@@ -32,6 +32,10 @@ public static class ConveyancingSearchEndpoints
                 return Results.Problem(detail: "The search couldn't be completed. Please try again later.",
                     statusCode: StatusCodes.Status502BadGateway);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
         })
         .WithName("SearchConveyancers");
     }

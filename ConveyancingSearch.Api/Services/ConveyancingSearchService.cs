@@ -80,6 +80,12 @@ public class ConveyancingSearchService(
                 provider.Name, query.City, query.Neighbourhood);
             return null;
         }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Provider {Provider} timed out for {City}/{Neighbourhood}",
+                provider.Name, query.City, query.Neighbourhood);
+            return null;
+        }
     }
     
     private static void Validate(ConveyancerSearchQuery query)
