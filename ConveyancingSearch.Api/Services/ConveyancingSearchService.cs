@@ -8,7 +8,7 @@ namespace ConveyancingSearch.Services;
 
 public interface IConveyancingSearchService
 {
-    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null,
+    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(ConveyancerSearchRequest request,
         CancellationToken ct = default);
 
     public SearchOptionsDto GetSearchOptions();
@@ -43,10 +43,10 @@ public class ConveyancingSearchService(
 
     public SearchOptionsDto GetSearchOptions() => SearchOptions;
 
-    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(City city, LondonNeighbourhood? neighbourhood = null,
+    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(ConveyancerSearchRequest request,
         CancellationToken ct = default)
     {
-        var query = new ConveyancerSearchQuery(city, neighbourhood);
+        var query = new ConveyancerSearchQuery(request.City, request.Neighbourhood);
         Validate(query);
 
         var searches = _providers.Select(p => SearchProviderAsync(p, query, ct)).ToList();

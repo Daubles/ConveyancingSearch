@@ -16,12 +16,12 @@ public static class ConveyancingSearchEndpoints
                 Results.Ok(searchService.GetSearchOptions()))
             .WithName("GetSearchOptions");
 
-        routeBuilder.MapGet("/all", async (City city, LondonNeighbourhood? neighbourhood,
+        routeBuilder.MapGet("/all", async ([AsParameters] ConveyancerSearchRequest request,
             IConveyancingSearchService searchService, CancellationToken ct = default) =>
         {
             try
             {
-                return Results.Ok(await searchService.SearchConveyancersAsync(city, neighbourhood, ct));
+                return Results.Ok(await searchService.SearchConveyancersAsync(request, ct));
             }
             catch (ArgumentException ex)
             {
