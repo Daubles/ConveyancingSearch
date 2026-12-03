@@ -19,26 +19,17 @@ The solution has two projects:
   dotnet dev-certs https --trust
   ```
 
-- [Docker](https://www.docker.com/) (only if you want to run the app in a container)
+- [Docker](https://www.docker.com/), for the PostgreSQL database
 
-### Running the app from Rider or Visual Studio
 
-Open `ConveyancingSearch.slnx` and run both projects together: the API with its `https` profile, and the client
-project, which runs `npm run dev`.
+### Running the app with Docker
 
-Then open <http://localhost:8080>.
-
-## Runnng the app with Docker
-
-The Dockerfile builds the client and the API into one image, and the API serves the client from `wwwroot`. Build
-from the solution folder so both projects are in the build context:
+The Dockerfile builds the client and the API into one image, and the API serves the client from `wwwroot`. Docker
+Compose runs that image alongside PostgreSQL, with the data kept in the `conveyancing-db` volume. From the solution
+folder:
 
 ```bash
-docker build -f ConveyancingSearch.Api/Dockerfile -t conveyancing-search .
-```
-
-```bash
-docker run --rm -p 8080:8080 conveyancing-search
+docker compose up --build
 ```
 
 Then open <http://localhost:8080>.
