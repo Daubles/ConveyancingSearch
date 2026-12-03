@@ -42,6 +42,13 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Serve the built React client from wwwroot (copied in by the Dockerfile)
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.MapConveyancingSearchEndpoints();
+
+app.MapFallback("/api/{**path}", () => Results.NotFound());
+app.MapFallbackToFile("index.html");
 
 app.Run();
