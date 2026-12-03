@@ -30,7 +30,7 @@ public enum LondonNeighbourhood
     Borough,
     Bow,
     BrentCross,
-    Brentcross,
+    Brentcross, // solicitors.com lists both spellings as separate pages with different firms
     Brentford,
     Brixton,
     Broadway,
@@ -227,7 +227,7 @@ public enum LondonNeighbourhood
     Teddington,
     Temple,
     ThorntonHeath,
-    ThortonHeath,
+    ThortonHeath, // misspelt, but solicitors.com lists it as a separate page with different firms
     Tooting,
     Tottenham,
     Totteridge,
