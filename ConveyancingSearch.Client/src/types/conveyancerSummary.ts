@@ -4,4 +4,5 @@ export interface ConveyancerSummary {
     phoneNumber: string | null
     rating: number | null
     reviewCount: number | null
+    isNew: boolean
 }

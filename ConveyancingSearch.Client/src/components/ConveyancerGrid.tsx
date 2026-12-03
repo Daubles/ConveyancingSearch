@@ -59,7 +59,12 @@ export function ConveyancerGrid({ conveyancers }: ConveyancerGridProps) {
                     {sorted.map((c, i) => (
                         // Names aren't guaranteed unique across branches, so include the index.
                         <tr key={`${c.name}-${i}`}>
-                            <td className={styles.name}>{c.name}</td>
+                            <td className={styles.name}>
+                                {c.name}
+                                {c.isNew && (
+                                    <span className={styles.newTag} title="Not seen in earlier weeks">New</span>
+                                )}
+                            </td>
                             <td>{c.address ?? '—'}</td>
                             <td className={styles.nowrap}>
                                 {c.phoneNumber ? <a href={`tel:${c.phoneNumber}`}>{c.phoneNumber}</a> : '—'}
