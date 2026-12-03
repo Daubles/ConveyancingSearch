@@ -23,3 +23,6 @@
 **/values.dev.yaml
 LICENSE
 README.md
+**/dist
+# MSBuild JS SDK creates a folder literally named "obj\Debug" on macOS/Linux
+**/obj\\*
