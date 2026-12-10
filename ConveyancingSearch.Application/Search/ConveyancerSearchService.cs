@@ -2,6 +2,7 @@ using ConveyancingSearch.Application.Abstractions;
 using ConveyancingSearch.Application.Exceptions;
 using ConveyancingSearch.Application.History;
 using ConveyancingSearch.Domain;
+using ConveyancingSearch.Domain.Abstractions;
 using ConveyancingSearch.Domain.History;
 using ConveyancingSearch.Domain.Locations;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -12,9 +13,11 @@ namespace ConveyancingSearch.Application.Search;
 
 public interface IConveyancingSearchService
 {
-    /// <exception cref="SearchValidationException">The query isn't a searchable location.</exception>
-    /// <exception cref="SearchUnavailableException">No provider could complete the search.</exception>
-    public Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(ConveyancerSearchQuery query,
+    /// <returns>
+    /// The merged results, or a validation error if the query isn't a searchable location, or
+    /// <see cref="SearchErrors.NoProviderAvailable"/> if every provider failed.
+    /// </returns>
+    public Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchQuery query,
         CancellationToken ct = default);
 
     public SearchOptionsDto GetSearchOptions();
@@ -32,7 +35,7 @@ public class ConveyancerSearchService(
     IOptions<ConveyancingSearchOptions> options,
     ILogger<ConveyancerSearchService> logger) : IConveyancingSearchService
 {
-    private readonly IReadOnlyList<IConveyancerProvider> _providers = providers.ToList();
+    private readonly IReadOnlyList<IConveyancerProvider> _providers = [.. providers];
 
     private readonly HybridCacheEntryOptions _cacheOptions = new()
     {
@@ -51,18 +54,19 @@ public class ConveyancerSearchService(
 
     public SearchOptionsDto GetSearchOptions() => SearchOptions;
 
-    public async Task<List<ConveyancerSummaryDto>> SearchConveyancersAsync(ConveyancerSearchQuery query,
+    public async Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchQuery query,
         CancellationToken ct = default)
     {
-        if (query.Validate() is { } error)
-            throw new SearchValidationException(error);
+        var validation = query.Validate();
+        if (validation.IsFailure)
+            return validation.Error;
 
         var searches = _providers.Select(p => SearchProviderAsync(p, query, ct)).ToList();
         var results = await Task.WhenAll(searches);
         
         var succeeded = results.Where(r => r is not null).ToList();
         if (succeeded.Count == 0)
-            throw new SearchUnavailableException("No conveyancer provider could complete the search.");
+            return SearchErrors.NoProviderAvailable;
 
         return succeeded.SelectMany(r => r!).ToList();
     }

@@ -1,6 +1,7 @@
 using ConveyancingSearch.Api.Contracts;
-using ConveyancingSearch.Application.Exceptions;
+using ConveyancingSearch.Api.Extensions;
 using ConveyancingSearch.Application.Search;
+using ConveyancingSearch.Domain.Abstractions;
 
 namespace ConveyancingSearch.Api.Endpoints;
 
@@ -20,23 +21,10 @@ public static class ConveyancingSearchEndpoints
         routeBuilder.MapGet("/all", async ([AsParameters] ConveyancerSearchRequest request,
             IConveyancingSearchService searchService, CancellationToken ct = default) =>
         {
-            try
-            {
-                return Results.Ok(await searchService.SearchConveyancersAsync(request.ToQuery(), ct));
-            }
-            catch (SearchValidationException ex)
-            {
-                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
-            }
-            catch (SearchUnavailableException)
-            {
-                return Results.Problem(detail: "The search couldn't be completed. Please try again later.",
-                    statusCode: StatusCodes.Status502BadGateway);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                return Results.Empty;
-            }
+            var result = await searchService.SearchConveyancersAsync(request.ToQuery(), ct);
+            return result.Match(
+                onSuccess: Results.Ok,
+                onFailure: error => error.ToProblemDetails());
         })
         .WithName("SearchConveyancers");
     }
