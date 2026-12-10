@@ -1,7 +1,6 @@
 using ConveyancingSearch.Application.Abstractions;
 using ConveyancingSearch.Application.Exceptions;
 using ConveyancingSearch.Application.History;
-using ConveyancingSearch.Domain;
 using ConveyancingSearch.Domain.Abstractions;
 using ConveyancingSearch.Domain.History;
 using ConveyancingSearch.Domain.Locations;
@@ -14,10 +13,10 @@ namespace ConveyancingSearch.Application.Search;
 public interface IConveyancingSearchService
 {
     /// <returns>
-    /// The merged results, or a validation error if the query isn't a searchable location, or
+    /// The merged results, or a validation error if the request isn't a searchable location, or
     /// <see cref="SearchErrors.NoProviderAvailable"/> if every provider failed.
     /// </returns>
-    public Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchQuery query,
+    public Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchRequest request,
         CancellationToken ct = default);
 
     public SearchOptionsDto GetSearchOptions();
@@ -54,14 +53,14 @@ public class ConveyancerSearchService(
 
     public SearchOptionsDto GetSearchOptions() => SearchOptions;
 
-    public async Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchQuery query,
+    public async Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchRequest request,
         CancellationToken ct = default)
     {
-        var validation = query.Validate();
+        var validation = request.Validate();
         if (validation.IsFailure)
             return validation.Error;
 
-        var searches = _providers.Select(p => SearchProviderAsync(p, query, ct)).ToList();
+        var searches = _providers.Select(p => SearchProviderAsync(p, request, ct)).ToList();
         var results = await Task.WhenAll(searches);
         
         var succeeded = results.Where(r => r is not null).ToList();
@@ -73,7 +72,7 @@ public class ConveyancerSearchService(
 
     // Returns null when the provider fails so the other providers' results can still be returned.
     private async Task<IReadOnlyList<ConveyancerSummaryDto>?> SearchProviderAsync(IConveyancerProvider provider,
-        ConveyancerSearchQuery query, CancellationToken ct)
+        ConveyancerSearchRequest request, CancellationToken ct)
     {
         // The week is part of the key so a cached entry never carries last week's new flags into this week.
         var weekStart = SnapshotWeek.StartOf(timeProvider.GetUtcNow());
@@ -81,43 +80,43 @@ public class ConveyancerSearchService(
         try
         {
             return await cache.GetOrCreateAsync(
-                $"conveyancer-search:{provider.Name}:{query.City}:{query.Neighbourhood}:{weekStart:yyyy-MM-dd}",
-                (service: this, provider, query, weekStart),
+                $"conveyancer-search:{provider.Name}:{request.City}:{request.Neighbourhood}:{weekStart:yyyy-MM-dd}",
+                (service: this, provider, request, weekStart),
                 (state, token) => new ValueTask<IReadOnlyList<ConveyancerSummaryDto>>(
-                    state.service.SearchAndRecordAsync(state.provider, state.query, state.weekStart, token)),
+                    state.service.SearchAndRecordAsync(state.provider, state.request, state.weekStart, token)),
                 _cacheOptions,
                 cancellationToken: ct);
         }
         catch (ConveyancerProviderException ex)
         {
             logger.LogWarning(ex, "Provider {Provider} failed for {City}/{Neighbourhood}",
-                provider.Name, query.City, query.Neighbourhood);
+                provider.Name, request.City, request.Neighbourhood);
             return null;
         }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Provider {Provider} timed out for {City}/{Neighbourhood}",
-                provider.Name, query.City, query.Neighbourhood);
+                provider.Name, request.City, request.Neighbourhood);
             return null;
         }
     }
     
     private async Task<IReadOnlyList<ConveyancerSummaryDto>> SearchAndRecordAsync(IConveyancerProvider provider,
-        ConveyancerSearchQuery query, DateOnly weekStart, CancellationToken ct)
+        ConveyancerSearchRequest request, DateOnly weekStart, CancellationToken ct)
     {
-        var results = await provider.SearchAsync(query, ct);
+        var results = await provider.SearchAsync(request, ct);
 
         // History is a nice-to-have: if the database is unavailable, return the results without new flags rather
         // than failing the search. Those unflagged results are then cached for up to CacheDuration.
         try
         {
-            return await conveyancerHistoryService.RecordAndAnnotateAsync(provider.Name, query, weekStart, results, ct);
+            return await conveyancerHistoryService.RecordAndAnnotateAsync(provider.Name, request, weekStart, results, ct);
         }
         catch (Exception ex) when (ex is HistoryUnavailableException
                                    || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             logger.LogWarning(ex, "Couldn't record or check history for {Provider} {City}/{Neighbourhood}",
-                provider.Name, query.City, query.Neighbourhood);
+                provider.Name, request.City, request.Neighbourhood);
             return results.Select(r => r.ToDto(isNew: false)).ToList();
         }
     }

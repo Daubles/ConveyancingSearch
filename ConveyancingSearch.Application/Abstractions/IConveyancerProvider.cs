@@ -1,4 +1,5 @@
 using ConveyancingSearch.Application.Exceptions;
+using ConveyancingSearch.Application.Search;
 using ConveyancingSearch.Domain;
 
 namespace ConveyancingSearch.Application.Abstractions;
@@ -12,5 +13,5 @@ public interface IConveyancerProvider
     string Name { get; }
 
     /// <exception cref="ConveyancerProviderException">The provider couldn't be reached or returned an unusable response.</exception>
-    Task<IReadOnlyList<ConveyancerListing>> SearchAsync(ConveyancerSearchQuery query, CancellationToken ct);
+    Task<IReadOnlyList<ConveyancerListing>> SearchAsync(ConveyancerSearchRequest request, CancellationToken ct);
 }

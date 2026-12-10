@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using ConveyancingSearch.Application.Abstractions;
 using ConveyancingSearch.Application.Exceptions;
+using ConveyancingSearch.Application.Search;
 using ConveyancingSearch.Domain;
 using ConveyancingSearch.Domain.Locations;
 using Microsoft.Extensions.Logging;
@@ -18,10 +19,10 @@ public partial class SolicitorsWebsiteProvider(
 
     public string Name => "solicitors.com";
 
-    public async Task<IReadOnlyList<ConveyancerListing>> SearchAsync(ConveyancerSearchQuery query,
+    public async Task<IReadOnlyList<ConveyancerListing>> SearchAsync(ConveyancerSearchRequest request,
         CancellationToken ct)
     {
-        var url = $"conveyancing+{GetUrlSegment(query)}.html";
+        var url = $"conveyancing+{GetUrlSegment(request)}.html";
         var client = httpClientFactory.CreateClient(HttpClientName);
 
         string response;
@@ -82,10 +83,10 @@ public partial class SolicitorsWebsiteProvider(
     // solicitors.com has no results page for London as a whole, only for its neighbourhoods. The service validates
     // the query before it reaches here, so London always arrives with a neighbourhood.
     // e.g. "camden-town" for CamdenTown, "leeds" for Leeds.
-    private static string GetUrlSegment(ConveyancerSearchQuery query) =>
-        query.Neighbourhood is { } n
+    private static string GetUrlSegment(ConveyancerSearchRequest request) =>
+        request.Neighbourhood is { } n
             ? string.Join('-', n.ToWords()).ToLowerInvariant()
-            : query.City.ToString().ToLowerInvariant();
+            : request.City.ToString().ToLowerInvariant();
 
     // solicitors.com only puts an id on featured listings, so it can't identify most results. A firm's branches share
     // its name, so the address is added to tell them apart. Both are normalised so cosmetic changes (case,
