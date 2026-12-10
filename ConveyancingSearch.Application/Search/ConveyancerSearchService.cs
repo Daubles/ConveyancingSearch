@@ -13,8 +13,7 @@ namespace ConveyancingSearch.Application.Search;
 public interface IConveyancingSearchService
 {
     /// <returns>
-    /// The merged results, or a validation error if the request isn't a searchable location, or
-    /// <see cref="SearchErrors.NoProviderAvailable"/> if every provider failed.
+    /// The merged results, or <see cref="SearchErrors.NoProviderAvailable"/> if every provider failed.
     /// </returns>
     public Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchRequest request,
         CancellationToken ct = default);
@@ -23,7 +22,7 @@ public interface IConveyancingSearchService
 }
 
 /// <summary>
-/// Validates a search, runs it against every registered <see cref="IConveyancerProvider"/> in parallel and merges
+/// Runs a search against every registered <see cref="IConveyancerProvider"/> in parallel and merges
 /// the results. Each provider's results are cached separately, so one failing source doesn't discard the others.
 /// </summary>
 public class ConveyancerSearchService(
@@ -56,10 +55,6 @@ public class ConveyancerSearchService(
     public async Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchRequest request,
         CancellationToken ct = default)
     {
-        var validation = request.Validate();
-        if (validation.IsFailure)
-            return validation.Error;
-
         var searches = _providers.Select(p => SearchProviderAsync(p, request, ct)).ToList();
         var results = await Task.WhenAll(searches);
         
