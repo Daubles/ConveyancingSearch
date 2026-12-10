@@ -1,7 +1,8 @@
-using ConveyancingSearch.Models;
-using ConveyancingSearch.Services;
+using ConveyancingSearch.Api.Contracts;
+using ConveyancingSearch.Application.Exceptions;
+using ConveyancingSearch.Application.Search;
 
-namespace ConveyancingSearch.Endpoints;
+namespace ConveyancingSearch.Api.Endpoints;
 
 public static class ConveyancingSearchEndpoints
 {
@@ -21,13 +22,13 @@ public static class ConveyancingSearchEndpoints
         {
             try
             {
-                return Results.Ok(await searchService.SearchConveyancersAsync(request, ct));
+                return Results.Ok(await searchService.SearchConveyancersAsync(request.ToQuery(), ct));
             }
-            catch (ArgumentException ex)
+            catch (SearchValidationException ex)
             {
                 return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
             }
-            catch (HttpRequestException)
+            catch (SearchUnavailableException)
             {
                 return Results.Problem(detail: "The search couldn't be completed. Please try again later.",
                     statusCode: StatusCodes.Status502BadGateway);
