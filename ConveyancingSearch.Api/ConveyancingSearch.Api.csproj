@@ -30,8 +30,4 @@
       </Content>
     </ItemGroup>
 
-    <ItemGroup>
-      <Compile Remove="ErrorHandling\ApiExceptionHandler.cs" />
-    </ItemGroup>
-
 </Project>
