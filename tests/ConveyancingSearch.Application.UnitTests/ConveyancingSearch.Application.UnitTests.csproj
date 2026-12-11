@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <ItemGroup>
-        <ProjectReference Include="..\..\ConveyancingSearch.Application\ConveyancingSearch.Application.csproj" />
+        <ProjectReference Include="..\..\src\ConveyancingSearch.Application\ConveyancingSearch.Application.csproj" />
     </ItemGroup>
 
     <ItemGroup>

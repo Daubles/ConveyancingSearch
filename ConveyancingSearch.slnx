@@ -1,9 +1,11 @@
 <Solution>
-  <Project Path="ConveyancingSearch.Api\ConveyancingSearch.Api.csproj" />
-  <Project Path="ConveyancingSearch.Application\ConveyancingSearch.Application.csproj" />
-  <Project Path="ConveyancingSearch.Domain\ConveyancingSearch.Domain.csproj" />
-  <Project Path="ConveyancingSearch.Infrastructure\ConveyancingSearch.Infrastructure.csproj" />
-  <Project Path="ConveyancingSearch.Client\ConveyancingSearch.Client.esproj" />
+  <Folder Name="/src/">
+    <Project Path="src\ConveyancingSearch.Api\ConveyancingSearch.Api.csproj" />
+    <Project Path="src\ConveyancingSearch.Application\ConveyancingSearch.Application.csproj" />
+    <Project Path="src\ConveyancingSearch.Domain\ConveyancingSearch.Domain.csproj" />
+    <Project Path="src\ConveyancingSearch.Infrastructure\ConveyancingSearch.Infrastructure.csproj" />
+    <Project Path="src\ConveyancingSearch.Client\ConveyancingSearch.Client.esproj" />
+  </Folder>
   <Folder Name="/tests/">
     <File Path="tests\Directory.Build.props" />
     <Project Path="tests\ConveyancingSearch.Domain.UnitTests\ConveyancingSearch.Domain.UnitTests.csproj" />

@@ -3,6 +3,18 @@
 Search for conveyancing solicitors by city
 
 The solution follows a clean architecture layout. Dependencies point inwards: Api → Infrastructure → Application → Domain.
+The application projects live in `src/` and their tests in `tests/`:
+
+```
+src/
+  ConveyancingSearch.Domain
+  ConveyancingSearch.Application
+  ConveyancingSearch.Infrastructure
+  ConveyancingSearch.Api
+  ConveyancingSearch.Client
+tests/
+  ConveyancingSearch.<Layer>.UnitTests, .IntegrationTests, .FunctionalTests, ArchitectureTests
+```
 
 | Project | What it is |
 |---|---|
@@ -15,7 +27,7 @@ The solution follows a clean architecture layout. Dependencies point inwards: Ap
 EF Core migrations live in the Infrastructure project. To add one:
 
 ```bash
-dotnet ef migrations add <Name> --project ConveyancingSearch.Infrastructure --startup-project ConveyancingSearch.Api --output-dir Persistence/Migrations
+dotnet ef migrations add <Name> --project src/ConveyancingSearch.Infrastructure --startup-project src/ConveyancingSearch.Api --output-dir Persistence/Migrations
 ```
 
 ## Prerequisites

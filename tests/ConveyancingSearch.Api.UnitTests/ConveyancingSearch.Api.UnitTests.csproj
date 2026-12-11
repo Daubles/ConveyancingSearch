@@ -5,7 +5,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\ConveyancingSearch.Api\ConveyancingSearch.Api.csproj" />
+        <ProjectReference Include="..\..\src\ConveyancingSearch.Api\ConveyancingSearch.Api.csproj" />
     </ItemGroup>
 
 </Project>
