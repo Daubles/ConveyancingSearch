@@ -4,4 +4,14 @@
   <Project Path="ConveyancingSearch.Domain\ConveyancingSearch.Domain.csproj" />
   <Project Path="ConveyancingSearch.Infrastructure\ConveyancingSearch.Infrastructure.csproj" />
   <Project Path="ConveyancingSearch.Client\ConveyancingSearch.Client.esproj" />
+  <Folder Name="/tests/">
+    <File Path="tests\Directory.Build.props" />
+    <Project Path="tests\ConveyancingSearch.Domain.UnitTests\ConveyancingSearch.Domain.UnitTests.csproj" />
+    <Project Path="tests\ConveyancingSearch.Application.UnitTests\ConveyancingSearch.Application.UnitTests.csproj" />
+    <Project Path="tests\ConveyancingSearch.Infrastructure.UnitTests\ConveyancingSearch.Infrastructure.UnitTests.csproj" />
+    <Project Path="tests\ConveyancingSearch.Infrastructure.IntegrationTests\ConveyancingSearch.Infrastructure.IntegrationTests.csproj" />
+    <Project Path="tests\ConveyancingSearch.Api.UnitTests\ConveyancingSearch.Api.UnitTests.csproj" />
+    <Project Path="tests\ConveyancingSearch.Api.FunctionalTests\ConveyancingSearch.Api.FunctionalTests.csproj" />
+    <Project Path="tests\ConveyancingSearch.ArchitectureTests\ConveyancingSearch.ArchitectureTests.csproj" />
+  </Folder>
 </Solution>

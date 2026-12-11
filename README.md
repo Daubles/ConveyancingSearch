@@ -31,6 +31,34 @@ dotnet ef migrations add <Name> --project ConveyancingSearch.Infrastructure --st
 - [Docker](https://www.docker.com/), for the PostgreSQL database
 
 
+
+## Tests
+
+Tests live under `tests/`, one project per layer, mirroring the clean architecture layout:
+
+| Project | What it covers |
+|---|---|
+| `ConveyancingSearch.Domain.UnitTests` | `Result`/`Error`, snapshot weeks, location display names.
+| `ConveyancingSearch.Application.UnitTests` | Search fan-out, partial failures, caching, history fallback, new-branch flagging and request validation, with providers and the repository substituted.
+| `ConveyancingSearch.Infrastructure.UnitTests` | The solicitors.com scraper against stubbed HTTP responses: URL building, parsing, branch keys and error handling.
+| `ConveyancingSearch.Infrastructure.IntegrationTests` | The history repository and migrations against a real PostgreSQL container.
+| `ConveyancingSearch.Api.UnitTests` | Error-to-status mapping, the validation filter and the global exception handler.
+| `ConveyancingSearch.Api.FunctionalTests` | The whole API in memory (`WebApplicationFactory`) against PostgreSQL, with the scraper replaced by a fake provider.
+| `ConveyancingSearch.ArchitectureTests` | The dependency rule (Api → Infrastructure → Application → Domain) and naming conventions.
+
+The integration and functional tests start PostgreSQL with Testcontainers, so Docker must be running. From the solution
+folder:
+
+```bash
+dotnet test
+```
+
+To run only the tests that don't need Docker:
+
+```bash
+dotnet test --filter "FullyQualifiedName!~IntegrationTests&FullyQualifiedName!~FunctionalTests"
+```
+
 ### Running the app with Docker
 
 The Dockerfile builds the client and the API into one image, and the API serves the client from `wwwroot`. Docker

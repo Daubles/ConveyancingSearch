@@ -81,3 +81,6 @@ finally
 {
     await Log.CloseAndFlushAsync();
 }
+
+// Lets the functional tests start the app with WebApplicationFactory<Program>.
+public partial class Program;
