@@ -4,7 +4,7 @@ export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> 
 
     if (!response.ok) {
         const problem = await response.json().catch(() => null)
-        throw new Error(problem?.detail ?? `Request failed (${response.status})`)
+        throw new Error(problem?.detail ?? problem?.title ?? `Request failed (${response.status})`)
     }
 
     return await response.json() as Promise<T>

@@ -2,12 +2,21 @@
 
 Search for conveyancing solicitors by city
 
-The solution has two projects:
+The solution follows a clean architecture layout. Dependencies point inwards: Api → Infrastructure → Application → Domain.
 
 | Project | What it is |
 |---|---|
-| `ConveyancingSearch.Api` | ASP.NET Core minimal API (.NET 10).
+| `ConveyancingSearch.Domain` | Core types with no dependencies: locations, conveyancer listings, search queries and history snapshots.
+| `ConveyancingSearch.Application` | Use cases (searching, recording history, flagging new conveyancers), DTOs, and the interfaces (`IConveyancerProvider`, `ISearchHistoryRepository`) that outer layers implement.
+| `ConveyancingSearch.Infrastructure` | Implementations of those interfaces: the solicitors.com scraper, EF Core/PostgreSQL persistence and migrations, and caching.
+| `ConveyancingSearch.Api` | ASP.NET Core minimal API (.NET 10). Composes the layers and exposes the HTTP endpoints.
 | `ConveyancingSearch.Client` | React + TypeScript app built with Vite. Talks to the API through `/api`.
+
+EF Core migrations live in the Infrastructure project. To add one:
+
+```bash
+dotnet ef migrations add <Name> --project ConveyancingSearch.Infrastructure --startup-project ConveyancingSearch.Api --output-dir Persistence/Migrations
+```
 
 ## Prerequisites
 

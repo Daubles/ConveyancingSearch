@@ -1,7 +1,9 @@
-using ConveyancingSearch.Models;
-using ConveyancingSearch.Services;
+using ConveyancingSearch.Api.Extensions;
+using ConveyancingSearch.Api.Filters;
+using ConveyancingSearch.Application.Search;
+using ConveyancingSearch.Domain.Abstractions;
 
-namespace ConveyancingSearch.Endpoints;
+namespace ConveyancingSearch.Api.Endpoints;
 
 public static class ConveyancingSearchEndpoints
 {
@@ -14,29 +16,21 @@ public static class ConveyancingSearchEndpoints
 
         routeBuilder.MapGet("/options", (IConveyancingSearchService searchService) =>
                 Results.Ok(searchService.GetSearchOptions()))
+            .Produces<SearchOptionsDto>()
             .WithName("GetSearchOptions");
 
         routeBuilder.MapGet("/all", async ([AsParameters] ConveyancerSearchRequest request,
-            IConveyancingSearchService searchService, CancellationToken ct = default) =>
+            IConveyancingSearchService searchService, CancellationToken ct) =>
         {
-            try
-            {
-                return Results.Ok(await searchService.SearchConveyancersAsync(request, ct));
-            }
-            catch (ArgumentException ex)
-            {
-                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
-            }
-            catch (HttpRequestException)
-            {
-                return Results.Problem(detail: "The search couldn't be completed. Please try again later.",
-                    statusCode: StatusCodes.Status502BadGateway);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                return Results.Empty;
-            }
+            var result = await searchService.SearchConveyancersAsync(request, ct);
+            return result.Match(
+                onSuccess: Results.Ok,
+                onFailure: error => error.ToProblemDetails());
         })
+        .AddEndpointFilter<ValidationFilter<ConveyancerSearchRequest>>()
+        .Produces<List<ConveyancerSummaryDto>>()
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status502BadGateway)
         .WithName("SearchConveyancers");
     }
 }
