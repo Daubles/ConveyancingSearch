@@ -6,6 +6,7 @@ using ConveyancingSearch.Application.Exceptions;
 using ConveyancingSearch.Domain;
 using ConveyancingSearch.Domain.Locations;
 using Microsoft.Extensions.Logging;
+using Polly;
 
 namespace ConveyancingSearch.Infrastructure.Providers.Solicitors;
 
@@ -31,8 +32,14 @@ public partial class SolicitorsWebsiteProvider(
         }
         catch (HttpRequestException ex)
         {
+            // Retries are already used up by the time this surfaces.
             logger.LogError(ex, "Request to solicitors.com failed for {Url} (status {StatusCode})", url, ex.StatusCode);
             throw new ConveyancerProviderException($"Request to solicitors.com failed for '{url}'.", ex);
+        }
+        catch (ExecutionRejectedException ex)
+        {
+            logger.LogError(ex, "Request to solicitors.com was rejected for {Url}: {Reason}", url, ex.GetType().Name);
+            throw new ConveyancerProviderException($"Request to solicitors.com was rejected for '{url}'.", ex);
         }
 
         return ParseResults(response, url);
