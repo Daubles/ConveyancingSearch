@@ -1,7 +1,9 @@
 using System.Text.Json.Serialization;
 using ConveyancingSearch.Api.Endpoints;
+using ConveyancingSearch.Api.Infrastructure;
 using ConveyancingSearch.Application;
 using ConveyancingSearch.Infrastructure;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,20 +16,22 @@ builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration);
 
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
 
 // Single instance app, so applying migrations at startup is simpler than a separate deployment step
 await app.Services.MigrateDatabaseAsync();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    
-    app.UseSwaggerUI(options =>
-    {
-        options.SwaggerEndpoint("/openapi/v1.json", "ConveyancingSearch v1");
-    });
+}
+else
+{
+    app.UseExceptionHandler();
+    app.UseHsts();
 }
 
 app.UseHttpsRedirection();
