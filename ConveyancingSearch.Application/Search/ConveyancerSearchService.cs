@@ -53,7 +53,7 @@ public class ConveyancerSearchService(
     public SearchOptionsDto GetSearchOptions() => SearchOptions;
 
     public async Task<Result<List<ConveyancerSummaryDto>>> SearchConveyancersAsync(ConveyancerSearchRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct)
     {
         var searches = _providers.Select(p => SearchProviderAsync(p, request, ct)).ToList();
         var results = await Task.WhenAll(searches);

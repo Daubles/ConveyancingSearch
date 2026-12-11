@@ -3,46 +3,71 @@ using ConveyancingSearch.Api.Endpoints;
 using ConveyancingSearch.Api.Infrastructure;
 using ConveyancingSearch.Application;
 using ConveyancingSearch.Infrastructure;
-using Microsoft.AspNetCore.HttpOverrides;
+using Serilog;
 
-var builder = WebApplication.CreateBuilder(args);
+// Logs startup until the configured logger replaces it, so failures before then (e.g. migrations) are recorded.
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console()
+    .CreateBootstrapLogger();
 
-builder.Services.AddOpenApi();
-
-builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-
-builder.Services
-    .AddApplication()
-    .AddInfrastructure(builder.Configuration);
-
-builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-builder.Services.AddProblemDetails();
-
-var app = builder.Build();
-
-// Single instance app, so applying migrations at startup is simpler than a separate deployment step
-await app.Services.MigrateDatabaseAsync();
-
-if (app.Environment.IsDevelopment())
+try
 {
-    app.MapOpenApi();
+    var builder = WebApplication.CreateBuilder(args);
+
+    builder.Services.AddSerilog((services, configuration) => configuration
+        .ReadFrom.Configuration(builder.Configuration)
+        .ReadFrom.Services(services));
+
+    builder.Services.AddOpenApi();
+
+    builder.Services.ConfigureHttpJsonOptions(options =>
+        options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+    builder.Services
+        .AddApplication()
+        .AddInfrastructure(builder.Configuration);
+
+    builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+    builder.Services.AddProblemDetails();
+
+    var app = builder.Build();
+
+    // Single instance app, so applying migrations at startup is simpler than a separate deployment step
+    await app.Services.MigrateDatabaseAsync();
+
+    if (app.Environment.IsDevelopment())
+    {
+        app.MapOpenApi();
+    }
+    else
+    {
+        app.UseExceptionHandler();
+        app.UseHsts();
+    }
+
+    app.UseHttpsRedirection();
+
+    // Serve the built React client from wwwroot (copied in by the Dockerfile)
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+
+    app.UseSerilogRequestLogging();
+
+    app.MapConveyancingSearchEndpoints();
+
+    app.MapFallback("/api/{**path}", () => Results.NotFound());
+    app.MapFallbackToFile("index.html");
+
+    app.Run();
 }
-else
+// HostAbortedException is how the EF Core tools stop the app after reading its configuration; it isn't a crash.
+catch (Exception ex) when (ex is not HostAbortedException)
 {
-    app.UseExceptionHandler();
-    app.UseHsts();
+    Log.Fatal(ex, "The application failed to start or stopped unexpectedly");
+
+    Environment.ExitCode = 1;
 }
-
-app.UseHttpsRedirection();
-
-// Serve the built React client from wwwroot (copied in by the Dockerfile)
-app.UseDefaultFiles();
-app.UseStaticFiles();
-
-app.MapConveyancingSearchEndpoints();
-
-app.MapFallback("/api/{**path}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
-
-app.Run();
+finally
+{
+    await Log.CloseAndFlushAsync();
+}

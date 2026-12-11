@@ -20,7 +20,7 @@ public static class ConveyancingSearchEndpoints
             .WithName("GetSearchOptions");
 
         routeBuilder.MapGet("/all", async ([AsParameters] ConveyancerSearchRequest request,
-            IConveyancingSearchService searchService, CancellationToken ct = default) =>
+            IConveyancingSearchService searchService, CancellationToken ct) =>
         {
             var result = await searchService.SearchConveyancersAsync(request, ct);
             return result.Match(
