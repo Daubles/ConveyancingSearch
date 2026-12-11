@@ -23,6 +23,9 @@ public static class DependencyInjection
 
         services.AddScoped<ISearchHistoryRepository, ConveyancerHistoryRepository>();
 
+        services.AddHealthChecks()
+            .AddDbContextCheck<ConveyancingSearchDbContext>("database", tags: ["ready"]);
+
         services.AddSolicitorsWebsiteProvider();
 
         return services;

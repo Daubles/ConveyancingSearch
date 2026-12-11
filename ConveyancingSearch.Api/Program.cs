@@ -3,6 +3,7 @@ using ConveyancingSearch.Api.Endpoints;
 using ConveyancingSearch.Api.Infrastructure;
 using ConveyancingSearch.Application;
 using ConveyancingSearch.Infrastructure;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
 
 // Logs startup until the configured logger replaces it, so failures before then (e.g. migrations) are recorded.
@@ -54,6 +55,15 @@ try
     app.UseSerilogRequestLogging();
 
     app.MapConveyancingSearchEndpoints();
+
+    // Liveness: the process is up and serving requests; runs no dependency checks.
+    app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+
+    // Readiness: dependencies the app can't serve without (e.g. the database) are reachable.
+    app.MapHealthChecks("/health/ready", new HealthCheckOptions
+    {
+        Predicate = check => check.Tags.Contains("ready")
+    });
 
     app.MapFallback("/api/{**path}", () => Results.NotFound());
     app.MapFallbackToFile("index.html");
