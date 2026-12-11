@@ -1,6 +1,6 @@
 using ConveyancingSearch.Application.Exceptions;
-using ConveyancingSearch.Application.Search;
 using ConveyancingSearch.Domain;
+using ConveyancingSearch.Domain.Locations;
 
 namespace ConveyancingSearch.Application.Abstractions;
 
@@ -12,6 +12,7 @@ public interface IConveyancerProvider
 {
     string Name { get; }
 
+    /// <summary>Searches a single location; the search service fans a multi-location search out into these calls.</summary>
     /// <exception cref="ConveyancerProviderException">The provider couldn't be reached or returned an unusable response.</exception>
-    Task<IReadOnlyList<ConveyancerListing>> SearchAsync(ConveyancerSearchRequest request, CancellationToken ct);
+    Task<IReadOnlyList<ConveyancerListing>> SearchAsync(SearchLocation location, CancellationToken ct);
 }
