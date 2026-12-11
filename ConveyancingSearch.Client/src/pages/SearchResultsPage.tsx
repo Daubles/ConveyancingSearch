@@ -1,41 +1,41 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { searchConveyancers } from '../api/searchConveyancers.ts'
 import { ConveyancerGrid } from '../components/ConveyancerGrid.tsx'
 import { SearchForm } from '../components/SearchForm.tsx'
-import type { ConveyancerSummary } from '../types/conveyancerSummary.ts'
+import type { ConveyancerSearchResult } from '../types/conveyancerSummary.ts'
+import { countLocations, fromSearchParams } from '../types/searchOptions.ts'
 import styles from './SearchResultsPage.module.css'
 
 type SearchOutcome =
     | { search: string; status: 'error'; message: string }
-    | { search: string; status: 'success'; conveyancers: ConveyancerSummary[] }
+    | { search: string; status: 'success'; result: ConveyancerSearchResult }
 
 export function SearchResultsPage() {
     const [searchParams] = useSearchParams()
-    const city = searchParams.get('city') ?? ''
-    const neighbourhood = searchParams.get('neighbourhood') ?? undefined
-
     const search = searchParams.toString()
-    const [outcome, setOutcome] = useState<SearchOutcome | null>(null)
+    const selection = useMemo(() => fromSearchParams(new URLSearchParams(search)), [search])
+    const locationCount = countLocations(selection)
 
+    const [outcome, setOutcome] = useState<SearchOutcome | null>(null)
     const results = outcome?.search === search ? outcome : { status: 'loading' as const }
 
     useEffect(() => {
-        if (!city) return
+        if (selection.cities.length === 0) return
 
         const controller = new AbortController()
 
-        searchConveyancers(city, neighbourhood, controller.signal)
-            .then((conveyancers) => setOutcome({ search, status: 'success', conveyancers }))
+        searchConveyancers(selection, controller.signal)
+            .then((result) => setOutcome({ search, status: 'success', result }))
             .catch((e: Error) => {
                 if (e.name !== 'AbortError') setOutcome({ search, status: 'error', message: e.message })
             })
 
         // Cancel the request if the user searches again before it returns.
         return () => controller.abort()
-    }, [search, city, neighbourhood])
+    }, [search, selection])
 
-    if (!city) {
+    if (selection.cities.length === 0) {
         return (
             <section className={styles.page}>
                 <p>No search given. <Link to="/">Start a new search</Link>.</p>
@@ -47,33 +47,40 @@ export function SearchResultsPage() {
         <section className={styles.page}>
             <Link to="/" className={styles.backLink}>← New search</Link>
 
-            <SearchForm
-                key={search}
-                initialCity={city}
-                initialNeighbourhood={neighbourhood}
-                compact
-                className={styles.searchBar}
-            />
+            <details className={styles.editSearch}>
+                <summary>Edit locations</summary>
+                <SearchForm key={search} initialSelection={selection} className={styles.searchForm} />
+            </details>
 
-            <h2>Conveyancers in {neighbourhood ? `${splitWords(neighbourhood)}, ${city}` : city}</h2>
+            <h2>
+                Conveyancers in {locationCount} {locationCount === 1 ? 'location' : 'locations'}
+            </h2>
 
-            {results.status === 'loading' && <p className="muted" role="status">Searching…</p>}
+            {results.status === 'loading' && (
+                <p className="muted" role="status">
+                    Searching {locationCount} {locationCount === 1 ? 'location' : 'locations'}…
+                </p>
+            )}
 
             {results.status === 'error' && <p role="alert" className="error">{results.message}</p>}
 
             {results.status === 'success' && (
-                results.conveyancers.length === 0
-                    ? <p>No conveyancers found for this area.</p>
-                    : <>
-                        <p className="muted">{results.conveyancers.length} results</p>
-                        <ConveyancerGrid conveyancers={results.conveyancers} />
-                    </>
+                <>
+                    {results.result.failedLocations.length > 0 && (
+                        <p role="alert" className="error">
+                            Couldn't search {results.result.failedLocations.map((l) => l.location).join(', ')}.
+                            The other results are below; try again later for the rest.
+                        </p>
+                    )}
+
+                    {results.result.conveyancers.length === 0
+                        ? <p>No conveyancers found for these locations.</p>
+                        : <>
+                            <p className="muted">{results.result.conveyancers.length} results</p>
+                            <ConveyancerGrid conveyancers={results.result.conveyancers} />
+                        </>}
+                </>
             )}
         </section>
     )
-}
-
-// "CamdenTown" -> "Camden Town", matching the API's display labels.
-function splitWords(value: string) {
-    return value.replace(/(?<!^)(?=[A-Z])/g, ' ')
 }

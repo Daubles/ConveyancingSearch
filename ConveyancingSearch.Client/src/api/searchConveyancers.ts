@@ -1,13 +1,7 @@
-import type { ConveyancerSummary } from '../types/conveyancerSummary.ts'
+import type { ConveyancerSearchResult } from '../types/conveyancerSummary.ts'
+import { toSearchParams, type LocationSelection } from '../types/searchOptions.ts'
 import { getJson } from './getJson.ts'
 
-export function searchConveyancers(
-    city: string,
-    neighbourhood?: string,
-    signal?: AbortSignal,
-): Promise<ConveyancerSummary[]> {
-    const params = new URLSearchParams({ city })
-    if (neighbourhood) params.set('neighbourhood', neighbourhood)
-
-    return getJson(`/api/search/all?${params}`, signal)
+export function searchConveyancers(selection: LocationSelection, signal?: AbortSignal): Promise<ConveyancerSearchResult> {
+    return getJson(`/api/search?${toSearchParams(selection)}`, signal)
 }
