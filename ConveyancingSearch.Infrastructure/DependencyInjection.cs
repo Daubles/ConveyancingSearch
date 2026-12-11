@@ -26,7 +26,7 @@ public static class DependencyInjection
         services.AddHealthChecks()
             .AddDbContextCheck<ConveyancingSearchDbContext>("database", tags: ["ready"]);
 
-        services.AddSolicitorsWebsiteProvider();
+        services.AddSolicitorsWebsiteProvider(configuration);
 
         return services;
     }
@@ -39,7 +39,7 @@ public static class DependencyInjection
         await db.Database.MigrateAsync(ct);
     }
 
-    private static void AddSolicitorsWebsiteProvider(this IServiceCollection services)
+    private static void AddSolicitorsWebsiteProvider(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<SolicitorsSearchOptions>()
             .BindConfiguration(SolicitorsSearchOptions.SectionName)
@@ -51,7 +51,8 @@ public static class DependencyInjection
             var options = sp.GetRequiredService<IOptions<SolicitorsSearchOptions>>().Value;
             client.BaseAddress = new Uri(options.BaseAddress);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("ConveyancingSearch/1.0");
-        });
+        })
+        .AddStandardResilienceHandler(configuration.GetSection(SolicitorsSearchOptions.ResilienceSectionName));
 
         services.AddScoped<IConveyancerProvider, SolicitorsWebsiteProvider>();
     }

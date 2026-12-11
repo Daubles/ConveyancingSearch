@@ -3,7 +3,7 @@ import type { ConveyancerSummary } from '../types/conveyancerSummary.ts'
 import styles from './ConveyancerGrid.module.css'
 import { StarRating } from './StarRating.tsx'
 
-type SortKey = 'name' | 'rating' | 'reviewCount'
+type SortKey = 'name' | 'location' | 'rating' | 'reviewCount'
 type SortDirection = 'asc' | 'desc'
 
 interface ConveyancerGridProps {
@@ -25,7 +25,7 @@ export function ConveyancerGrid({ conveyancers }: ConveyancerGridProps) {
             setDirection((d) => (d === 'asc' ? 'desc' : 'asc'))
         } else {
             setSortKey(key)
-            setDirection(key === 'name' ? 'asc' : 'desc')
+            setDirection(key === 'name' || key === 'location' ? 'asc' : 'desc')
         }
     }
 
@@ -49,6 +49,7 @@ export function ConveyancerGrid({ conveyancers }: ConveyancerGridProps) {
                 <thead>
                     <tr>
                         {header('name', 'Name')}
+                        {header('location', 'Location')}
                         <th>Address</th>
                         <th>Phone</th>
                         {header('rating', 'Rating')}
@@ -57,14 +58,15 @@ export function ConveyancerGrid({ conveyancers }: ConveyancerGridProps) {
                 </thead>
                 <tbody>
                     {sorted.map((c, i) => (
-                        // Names aren't guaranteed unique across branches, so include the index.
-                        <tr key={`${c.name}-${i}`}>
+                        // Names aren't unique across branches or locations, so include the index.
+                        <tr key={`${c.location}-${c.name}-${i}`}>
                             <td className={styles.name}>
                                 {c.name}
                                 {c.isNew && (
                                     <span className={styles.newTag} title="Not seen in earlier weeks">New</span>
                                 )}
                             </td>
+                            <td className={styles.nowrap}>{c.location}</td>
                             <td>{c.address ?? '—'}</td>
                             <td className={styles.nowrap}>
                                 {c.phoneNumber ? <a href={`tel:${c.phoneNumber}`}>{c.phoneNumber}</a> : '—'}

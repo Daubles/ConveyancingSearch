@@ -5,7 +5,7 @@ export function HomePage() {
     return (
         <section className={styles.page}>
             <h1>Find a conveyancer</h1>
-            <p className={styles.lede}>Compare conveyancing solicitors near you by rating and reviews.</p>
+            <p className={styles.lede}>Find conveyancing solicitors across several cities and London neighbourhoods at once.</p>
             <div className={styles.card}>
                 <SearchForm />
             </div>

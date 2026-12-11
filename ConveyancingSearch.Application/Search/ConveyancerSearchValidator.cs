@@ -1,29 +1,47 @@
 using ConveyancingSearch.Domain.Locations;
 using FluentValidation;
+using Microsoft.Extensions.Options;
 
 namespace ConveyancingSearch.Application.Search;
 
 public class ConveyancerSearchValidator : AbstractValidator<ConveyancerSearchRequest>
 {
-    public ConveyancerSearchValidator()
+    public ConveyancerSearchValidator(IOptions<ConveyancingSearchOptions> options)
     {
-        // Stop at the first failing rule, so e.g. an unsupported city isn't also reported as having a neighbourhood
+        var maxLocations = options.Value.MaxLocationsPerSearch;
+
+        // Stop at the first failing rule, so e.g. an unsupported city isn't also reported as having neighbourhoods
         // it isn't allowed.
         ClassLevelCascadeMode = CascadeMode.Stop;
 
-        RuleFor(request => request.City)
-            .IsInEnum()
-            .WithMessage("Request city must be from provided list.");
+        RuleFor(request => request.Cities)
+            .NotEmpty()
+            .WithMessage("Choose at least one city.");
 
-        RuleFor(request => request.Neighbourhood)
-            .Null()
-            .When(request => request.City != City.London)
-            .WithMessage("Neighbourhood field only required when London is selected.");
-
-        RuleFor(request => request.Neighbourhood)
-            .NotNull()
+        // Numeric query values (e.g. "?cities=99") parse as enums without being one of the defined values.
+        RuleForEach(request => request.Cities)
             .IsInEnum()
-            .When(request => request.City == City.London)
-            .WithMessage("Neighbourhood field required when London is selected.");
+            .WithMessage("Each city must be from the provided list.");
+
+        RuleForEach(request => request.Neighbourhoods)
+            .IsInEnum()
+            .WithMessage("Each neighbourhood must be from the provided list.");
+
+        RuleFor(request => request.Neighbourhoods)
+            .NotEmpty()
+            .When(request => request.Cities.Contains(City.London))
+            .WithMessage("London has no city-wide results, so choose at least one of its neighbourhoods.");
+
+        RuleFor(request => request.Neighbourhoods)
+            .Empty()
+            .When(request => !request.Cities.Contains(City.London))
+            .WithMessage("Neighbourhoods can only be chosen when London is selected.");
+
+        // Each location is a separate request to the provider's site, so keep a single search to a polite size.
+        RuleFor(request => request.ToLocations().Count)
+            .LessThanOrEqualTo(maxLocations)
+            .OverridePropertyName("Locations")
+            .WithMessage(request =>
+                $"A search can cover at most {maxLocations} locations; {request.ToLocations().Count} were chosen.");
     }
 }

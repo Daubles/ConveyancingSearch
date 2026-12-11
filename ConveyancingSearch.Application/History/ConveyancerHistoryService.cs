@@ -2,6 +2,7 @@ using ConveyancingSearch.Application.Abstractions;
 using ConveyancingSearch.Application.Search;
 using ConveyancingSearch.Domain;
 using ConveyancingSearch.Domain.History;
+using ConveyancingSearch.Domain.Locations;
 using Microsoft.Extensions.Logging;
 
 namespace ConveyancingSearch.Application.History;
@@ -12,7 +13,7 @@ public interface IConveyancerHistoryService
     /// Stores <paramref name="results"/> as this week's snapshot for the location if the week hasn't been stored yet,
     /// and returns them as DTOs with <see cref="ConveyancerSummaryDto.IsNew"/> set from earlier weeks.
     /// </summary>
-    Task<IReadOnlyList<ConveyancerSummaryDto>> RecordAndAnnotateAsync(string provider, ConveyancerSearchRequest request,
+    Task<IReadOnlyList<ConveyancerSummaryDto>> RecordAndAnnotateAsync(string provider, SearchLocation location,
         DateOnly weekStart, IReadOnlyList<ConveyancerListing> results, CancellationToken ct);
 }
 
@@ -26,12 +27,12 @@ public class ConveyancerHistoryService(
     ILogger<ConveyancerHistoryService> logger) : IConveyancerHistoryService
 {
     public async Task<IReadOnlyList<ConveyancerSummaryDto>> RecordAndAnnotateAsync(string provider,
-        ConveyancerSearchRequest request, DateOnly weekStart, IReadOnlyList<ConveyancerListing> results,
+        SearchLocation location, DateOnly weekStart, IReadOnlyList<ConveyancerListing> results,
         CancellationToken ct)
     {
         // One request gives everything needed: when each branch was first seen, whether there's any history from
         // before this week, and whether this week has already been stored.
-        var history = await repository.GetLocationHistoryAsync(provider, request.City, request.Neighbourhood, ct);
+        var history = await repository.GetLocationHistoryAsync(provider, location.City, location.Neighbourhood, ct);
 
         var seenBeforeThisWeek = history
             .Where(h => h.FirstWeek < weekStart)
@@ -40,25 +41,25 @@ public class ConveyancerHistoryService(
         var recordedThisWeek = history.Any(h => h.LastWeek >= weekStart);
 
         if (!recordedThisWeek && results.Count > 0)
-            await RecordSnapshotAsync(provider, request, weekStart, results, ct);
+            await RecordSnapshotAsync(provider, location, weekStart, results, ct);
 
         // With no earlier weeks to compare against everything would look new, so flag nothing until the location
         // has a baseline.
         var hasBaseline = seenBeforeThisWeek.Count > 0;
 
         return results
-            .Select(r => r.ToDto(isNew: hasBaseline && !seenBeforeThisWeek.Contains(r.Key)))
+            .Select(r => r.ToDto(location, isNew: hasBaseline && !seenBeforeThisWeek.Contains(r.Key)))
             .ToList();
     }
 
-    private async Task RecordSnapshotAsync(string provider, ConveyancerSearchRequest request, DateOnly weekStart,
+    private async Task RecordSnapshotAsync(string provider, SearchLocation location, DateOnly weekStart,
         IReadOnlyList<ConveyancerListing> results, CancellationToken ct)
     {
         var snapshot = new SearchSnapshot
         {
             Provider = provider,
-            City = request.City,
-            Neighbourhood = request.Neighbourhood,
+            City = location.City,
+            Neighbourhood = location.Neighbourhood,
             WeekStart = weekStart,
             CapturedAt = timeProvider.GetUtcNow(),
             // A provider can list the same branch twice on one page; only one entry per branch is kept.
@@ -78,14 +79,14 @@ public class ConveyancerHistoryService(
 
         if (await repository.TryAddSnapshotAsync(snapshot, ct))
         {
-            logger.LogInformation("Recorded {Count} results from {Provider} for {City}/{Neighbourhood}, week of {Week}",
-                snapshot.Entries.Count, provider, request.City, request.Neighbourhood, weekStart);
+            logger.LogInformation("Recorded {Count} results from {Provider} for {Location}, week of {Week}",
+                snapshot.Entries.Count, provider, location, weekStart);
         }
         else
         {
             // Another request stored this week's snapshot between our read and write; theirs stands.
-            logger.LogDebug("Snapshot for {Provider} {City}/{Neighbourhood}, week of {Week} was already recorded",
-                provider, request.City, request.Neighbourhood, weekStart);
+            logger.LogDebug("Snapshot for {Provider} {Location}, week of {Week} was already recorded",
+                provider, location, weekStart);
         }
     }
 }

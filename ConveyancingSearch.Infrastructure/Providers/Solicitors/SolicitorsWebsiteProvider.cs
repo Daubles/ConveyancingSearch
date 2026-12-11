@@ -3,10 +3,10 @@ using System.Net;
 using System.Text.RegularExpressions;
 using ConveyancingSearch.Application.Abstractions;
 using ConveyancingSearch.Application.Exceptions;
-using ConveyancingSearch.Application.Search;
 using ConveyancingSearch.Domain;
 using ConveyancingSearch.Domain.Locations;
 using Microsoft.Extensions.Logging;
+using Polly;
 
 namespace ConveyancingSearch.Infrastructure.Providers.Solicitors;
 
@@ -19,10 +19,10 @@ public partial class SolicitorsWebsiteProvider(
 
     public string Name => "solicitors.com";
 
-    public async Task<IReadOnlyList<ConveyancerListing>> SearchAsync(ConveyancerSearchRequest request,
+    public async Task<IReadOnlyList<ConveyancerListing>> SearchAsync(SearchLocation location,
         CancellationToken ct)
     {
-        var url = $"conveyancing+{GetUrlSegment(request)}.html";
+        var url = $"conveyancing+{GetUrlSegment(location)}.html";
         var client = httpClientFactory.CreateClient(HttpClientName);
 
         string response;
@@ -32,8 +32,14 @@ public partial class SolicitorsWebsiteProvider(
         }
         catch (HttpRequestException ex)
         {
+            // Retries are already used up by the time this surfaces.
             logger.LogError(ex, "Request to solicitors.com failed for {Url} (status {StatusCode})", url, ex.StatusCode);
             throw new ConveyancerProviderException($"Request to solicitors.com failed for '{url}'.", ex);
+        }
+        catch (ExecutionRejectedException ex)
+        {
+            logger.LogError(ex, "Request to solicitors.com was rejected for {Url}: {Reason}", url, ex.GetType().Name);
+            throw new ConveyancerProviderException($"Request to solicitors.com was rejected for '{url}'.", ex);
         }
 
         return ParseResults(response, url);
@@ -80,13 +86,13 @@ public partial class SolicitorsWebsiteProvider(
         return conveyancers;
     }
 
-    // solicitors.com has no results page for London as a whole, only for its neighbourhoods. The service validates
-    // the query before it reaches here, so London always arrives with a neighbourhood.
+    // solicitors.com has no results page for London as a whole, only for its neighbourhoods. The request is validated
+    // before it reaches here, so London always arrives as one of its neighbourhoods.
     // e.g. "camden-town" for CamdenTown, "leeds" for Leeds.
-    private static string GetUrlSegment(ConveyancerSearchRequest request) =>
-        request.Neighbourhood is { } n
+    private static string GetUrlSegment(SearchLocation location) =>
+        location.Neighbourhood is { } n
             ? string.Join('-', n.ToWords()).ToLowerInvariant()
-            : request.City.ToString().ToLowerInvariant();
+            : location.City.ToString().ToLowerInvariant();
 
     // solicitors.com only puts an id on featured listings, so it can't identify most results. A firm's branches share
     // its name, so the address is added to tell them apart. Both are normalised so cosmetic changes (case,

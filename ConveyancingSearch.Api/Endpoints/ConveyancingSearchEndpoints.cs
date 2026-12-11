@@ -19,7 +19,8 @@ public static class ConveyancingSearchEndpoints
             .Produces<SearchOptionsDto>()
             .WithName("GetSearchOptions");
 
-        routeBuilder.MapGet("/all", async ([AsParameters] ConveyancerSearchRequest request,
+        // e.g. GET /api/search?cities=Leeds&cities=London&neighbourhoods=Soho&neighbourhoods=CamdenTown
+        routeBuilder.MapGet("", async ([AsParameters] ConveyancerSearchRequest request,
             IConveyancingSearchService searchService, CancellationToken ct) =>
         {
             var result = await searchService.SearchConveyancersAsync(request, ct);
@@ -28,7 +29,7 @@ public static class ConveyancingSearchEndpoints
                 onFailure: error => error.ToProblemDetails());
         })
         .AddEndpointFilter<ValidationFilter<ConveyancerSearchRequest>>()
-        .Produces<List<ConveyancerSummaryDto>>()
+        .Produces<ConveyancerSearchResultDto>()
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status502BadGateway)
         .WithName("SearchConveyancers");
